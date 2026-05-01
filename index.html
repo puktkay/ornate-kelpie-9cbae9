@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>化療進度追蹤系統</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif; background: linear-gradient(135deg,#f0f4ff 0%,#faf5ff 50%,#f0fdf4 100%); min-height: 100vh; }
+  input, textarea, select, button { font-family: inherit; }
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background:#f1f5f9; } ::-webkit-scrollbar-thumb { background:#c7d2fe; border-radius:3px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useCallback } = React;
+
+const STORAGE_KEY = "chemo_tracker_v1";
+
+const DEFAULT_PATIENTS = [
+  { id:1, name:"林芋秀", mrn:"1523219", regimen:"Phesgo", totalCycles:18, notes:"", cycles: Array.from({length:18},()=>({date:""})) },
+  { id:2, name:"王菊卿", mrn:"10043953", regimen:"Phesgo", totalCycles:18, notes:"", cycles: Array.from({length:18},()=>({date:""})) },
+  { id:3, name:"李秀鳴", mrn:"10013382", regimen:"Herceptin SC", totalCycles:9, notes:"", cycles:[{date:"2026-04-13"},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""}] },
+  { id:4, name:"劉詩吟", mrn:"5388725", regimen:"Enhertu", totalCycles:18, notes:"", cycles:[{date:"2025-08-29"},{date:"2025-09-19"},{date:"2025-10-10"},{date:"2025-11-21"},{date:"2026-01-02"},{date:"2026-01-23"},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""}] },
+  { id:5, name:"黃娟娟", mrn:"10007535", regimen:"Enhertu", totalCycles:18, notes:"", cycles:[{date:"2026-04-03"},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""}] },
+  { id:6, name:"邱宇萱", mrn:"5601936", regimen:"Keytruda", totalCycles:17, notes:"", cycles:[{date:"2026-02-11"},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""}] },
+  { id:7, name:"曾鳳珠", mrn:"2248887", regimen:"Abemaciclib", totalCycles:19, notes:"", cycles:[{date:"2025-07-24"},{date:"2025-08-06"},{date:"2025-09-09"},{date:"2025-09-23"},{date:"2025-10-21"},{date:"2025-11-18"},{date:"2025-12-16"},{date:"2026-01-12"},{date:"2026-02-10"},{date:"2026-03-09"},{date:"2026-03-23"},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""}] },
+  { id:8, name:"賴門汝", mrn:"4291982", regimen:"Ribociclib", totalCycles:9, notes:"", cycles:[{date:"2025-07-18"},{date:"2025-08-15"},{date:"2025-09-12"},{date:"2025-10-10"},{date:"2025-11-07"},{date:"2025-12-05"},{date:"2026-01-30"},{date:"2026-02-27"},{date:""}] },
+  { id:9, name:"黃素雲", mrn:"2232093", regimen:"Kadcyla", totalCycles:14, notes:"術後病人有殘餘腫瘤，為non-pCR，後續申請Kadcyla治療", cycles:[{date:"2025-01-16"},{date:"2025-02-07"},{date:"2025-02-27"},{date:"2025-03-20"},{date:"2025-04-10"},{date:"2025-05-01"},{date:"2025-06-27"},{date:"2025-07-18"},{date:"2025-08-08"},{date:"2025-08-29"},{date:"2025-09-19"},{date:"2025-10-10"},{date:"2025-10-31"},{date:"2025-11-21"}] },
+  { id:10, name:"穆世薔", mrn:"9073333", regimen:"Palbociclib", totalCycles:15, notes:"", cycles:[{date:"2025-02-26"},{date:"2025-03-25"},{date:"2025-04-22"},{date:"2025-05-13"},{date:"2025-06-17"},{date:"2025-07-05"},{date:"2025-08-02"},{date:"2025-10-07"},{date:"2025-10-28"},{date:"2025-11-25"},{date:"2026-01-19"},{date:"2026-02-17"},{date:"2026-03-25"},{date:"2026-04-13"},{date:""}] },
+  { id:11, name:"王菊卿", mrn:"10043953", regimen:"Keytruda", totalCycles:17, notes:"", cycles:[{date:"2025-10-28"},{date:"2025-11-25"},{date:"2025-12-16"},{date:"2026-01-20"},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""}] },
+  { id:12, name:"劉淑幸", mrn:"2153308", regimen:"Keytruda", totalCycles:17, notes:"", cycles:[{date:"2025-08-15"},{date:"2025-09-05"},{date:"2025-10-03"},{date:"2025-10-24"},{date:"2025-12-12"},{date:"2026-01-08"},{date:"2026-02-06"},{date:"2026-02-27"},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""},{date:""}] },
+];
+
+const STATUS_CONFIG = {
+  completed: { label:"已完成", color:"#22c55e", bg:"#dcfce7" },
+  pending:   { label:"待施打", color:"#94a3b8", bg:"#f1f5f9" },
+  scheduled: { label:"已排程", color:"#3b82f6", bg:"#dbeafe" },
+};
+
+const inputStyle = { width:"100%", border:"1.5px solid #e2e8f0", borderRadius:8, padding:"8px 12px", fontSize:14, boxSizing:"border-box", fontFamily:"inherit", outline:"none", background:"#fff" };
+
+function Field({ label, children }) {
+  return (
+    <div style={{ marginBottom:14 }}>
+      <label style={{ fontSize:12, color:"#64748b", fontWeight:600, display:"block", marginBottom:4 }}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function Modal({ title, onSave, onCancel, children }) {
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(15,23,42,.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:16 }}>
+      <div style={{ background:"#fff", borderRadius:16, padding:28, width:"100%", maxWidth:400, boxShadow:"0 24px 48px rgba(0,0,0,.2)", maxHeight:"90vh", overflowY:"auto" }}>
+        <h3 style={{ margin:"0 0 20px", fontSize:17, color:"#1e293b" }}>{title}</h3>
+        {children}
+        <div style={{ display:"flex", gap:10, marginTop:4 }}>
+          <button onClick={onSave} style={{ flex:1, background:"linear-gradient(135deg,#6366f1,#8b5cf6)", color:"#fff", border:"none", borderRadius:9, padding:"11px 0", fontSize:14, fontWeight:700, cursor:"pointer" }}>儲存</button>
+          <button onClick={onCancel} style={{ flex:1, background:"#f1f5f9", color:"#475569", border:"none", borderRadius:9, padding:"11px 0", fontSize:14, cursor:"pointer" }}>取消</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SaveIndicator({ saved }) {
+  return (
+    <div style={{ display:"flex", alignItems:"center", gap:5, fontSize:11, color: saved ? "rgba(255,255,255,.7)" : "rgba(255,220,100,.9)", transition:"color .3s" }}>
+      <span>{saved ? "✓" : "⟳"}</span>
+      <span>{saved ? "已儲存" : "儲存中..."}</span>
+    </div>
+  );
+}
+
+function CycleCell({ cycle, cycleNum, onUpdate }) {
+  const [editing, setEditing] = useState(false);
+  const [dateVal, setDateVal] = useState(cycle.date || "");
+
+  useEffect(() => { setDateVal(cycle.date || ""); }, [cycle.date]);
+
+  const status = cycle.date ? (new Date(cycle.date) <= new Date() ? "completed" : "scheduled") : "pending";
+  const cfg = STATUS_CONFIG[status];
+
+  function save() { onUpdate({ ...cycle, date: dateVal }); setEditing(false); }
+
+  if (editing) return (
+    <div style={{ display:"flex", flexDirection:"column", gap:4 }}>
+      <input type="date" value={dateVal} onChange={e => setDateVal(e.target.value)} autoFocus
+        style={{ border:"1.5px solid #6366f1", borderRadius:6, padding:"4px 6px", fontSize:12, width:130, fontFamily:"inherit", background:"#fff" }} />
+      <div style={{ display:"flex", gap:4 }}>
+        <button onClick={save} style={{ flex:1, background:"#6366f1", color:"#fff", border:"none", borderRadius:5, padding:"3px 0", fontSize:11, cursor:"pointer" }}>確認</button>
+        <button onClick={() => setEditing(false)} style={{ flex:1, background:"#e2e8f0", color:"#475569", border:"none", borderRadius:5, padding:"3px 0", fontSize:11, cursor:"pointer" }}>關閉</button>
+      </div>
+      {cycle.date && (
+        <button onClick={() => { onUpdate({ ...cycle, date:"" }); setDateVal(""); setEditing(false); }}
+          style={{ background:"#fee2e2", color:"#ef4444", border:"1px solid #fca5a5", borderRadius:5, padding:"3px 0", fontSize:11, cursor:"pointer", width:"100%" }}>
+          ✕ 取消施打紀錄
+        </button>
+      )}
+    </div>
+  );
+
+  return (
+    <div onClick={() => setEditing(true)} title="點擊設定日期"
+      style={{ background:cfg.bg, color:cfg.color, border:`1.5px solid ${cfg.color}`, borderRadius:8, padding:"5px 8px", cursor:"pointer", minWidth:90, textAlign:"center", userSelect:"none" }}>
+      <div style={{ fontSize:10, fontWeight:700 }}>第 {cycleNum} 次</div>
+      <div style={{ fontSize:11, marginTop:2, fontWeight:600 }}>{cfg.label}</div>
+      {cycle.date && <div style={{ fontSize:10, marginTop:1, opacity:.8 }}>{new Date(cycle.date).toLocaleDateString("zh-TW",{month:"2-digit",day:"2-digit"})}</div>}
+    </div>
+  );
+}
+
+function ProgressBar({ done, total }) {
+  const pct = total > 0 ? Math.round((done/total)*100) : 0;
+  return (
+    <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+      <div style={{ flex:1, height:8, background:"#e2e8f0", borderRadius:99, overflow:"hidden" }}>
+        <div style={{ width:`${pct}%`, height:"100%", borderRadius:99, background: pct===100?"#22c55e":"linear-gradient(90deg,#6366f1,#8b5cf6)", transition:"width .4s ease" }} />
+      </div>
+      <span style={{ fontSize:12, color:"#64748b", minWidth:40, textAlign:"right" }}>{done}/{total}</span>
+    </div>
+  );
+}
+
+function PatientCard({ patient, onUpdate, onDelete }) {
+  const [expanded, setExpanded] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({...patient});
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const completedCount = patient.cycles.filter(c => c.date && new Date(c.date) <= new Date()).length;
+
+  function updateCycle(idx, updated) {
+    onUpdate({ ...patient, cycles: patient.cycles.map((c,i) => i===idx ? updated : c) });
+  }
+
+  function saveEdit() {
+    const count = parseInt(draft.totalCycles) || patient.cycles.length;
+    let cycles = [...patient.cycles];
+    if (count > cycles.length) { for (let i=cycles.length;i<count;i++) cycles.push({date:""}); }
+    else { cycles = cycles.slice(0,count); }
+    onUpdate({ ...draft, cycles, totalCycles:count });
+    setEditing(false);
+  }
+
+  function sf(key) { return e => setDraft(d => ({...d,[key]:e.target.value})); }
+
+  return (
+    <div style={{ background:"#fff", border:"1.5px solid #e2e8f0", borderRadius:16, overflow:"hidden", boxShadow:"0 2px 12px rgba(99,102,241,.07)" }}>
+      <div style={{ background:"linear-gradient(135deg,#6366f1,#8b5cf6)", padding:"14px 18px", display:"flex", alignItems:"center", gap:12 }}>
+        <div style={{ width:40, height:40, borderRadius:"50%", background:"rgba(255,255,255,.2)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:16, fontWeight:700, color:"#fff", flexShrink:0 }}>
+          {patient.name ? patient.name[0] : "?"}
+        </div>
+        <div style={{ flex:1 }}>
+          <div style={{ color:"#fff", fontWeight:700, fontSize:15 }}>{patient.name||"（未命名）"}</div>
+          <div style={{ color:"rgba(255,255,255,.75)", fontSize:12, marginTop:1 }}>病歷號：{patient.mrn||"—"} ｜ {patient.regimen||"未設定療程"}</div>
+        </div>
+        <div style={{ display:"flex", gap:6, flexWrap:"wrap", justifyContent:"flex-end" }}>
+          <button onClick={() => { setDraft({...patient}); setEditing(true); }} style={{ background:"rgba(255,255,255,.2)", border:"none", borderRadius:7, color:"#fff", padding:"5px 10px", fontSize:12, cursor:"pointer" }}>✏️ 編輯</button>
+          <button onClick={() => setExpanded(e=>!e)} style={{ background:"rgba(255,255,255,.15)", border:"none", borderRadius:7, color:"#fff", padding:"5px 10px", fontSize:12, cursor:"pointer" }}>{expanded?"▲":"▼"}</button>
+          <button onClick={() => setConfirmDelete(true)} style={{ background:"rgba(255,80,80,.3)", border:"none", borderRadius:7, color:"#fff", padding:"5px 10px", fontSize:12, cursor:"pointer" }}>🗑</button>
+        </div>
+      </div>
+
+      <div style={{ padding:"10px 18px", background:"#f8fafc", borderBottom:"1px solid #f1f5f9" }}>
+        <div style={{ display:"flex", justifyContent:"space-between", marginBottom:5 }}>
+          <span style={{ fontSize:12, color:"#64748b", fontWeight:600 }}>療程進度</span>
+          <span style={{ fontSize:12, fontWeight:700, color: completedCount===patient.cycles.length&&patient.cycles.length>0?"#22c55e":"#6366f1" }}>
+            {completedCount===patient.cycles.length&&patient.cycles.length>0?"✅ 全部完成":`${completedCount} / ${patient.cycles.length} 次`}
+          </span>
+        </div>
+        <ProgressBar done={completedCount} total={patient.cycles.length} />
+      </div>
+
+      {expanded && (
+        <div style={{ padding:"14px 18px" }}>
+          <div style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+            {patient.cycles.length===0
+              ? <div style={{ color:"#94a3b8", fontSize:13 }}>尚未設定療程次數</div>
+              : patient.cycles.map((c,i) => <CycleCell key={i} cycle={c} cycleNum={i+1} onUpdate={u=>updateCycle(i,u)} />)
+            }
+          </div>
+          <div style={{ marginTop:14 }}>
+            <div style={{ fontSize:12, color:"#94a3b8", fontWeight:600, marginBottom:5 }}>📝 備註</div>
+            <textarea
+              value={patient.notes||""}
+              onChange={e => onUpdate({...patient, notes:e.target.value})}
+              placeholder="輸入備註..."
+              rows={2}
+              style={{ width:"100%", border:"1.5px solid #e2e8f0", borderRadius:8, padding:"8px 12px", fontSize:13, boxSizing:"border-box", fontFamily:"inherit", outline:"none", resize:"vertical", color:"#475569", background:"#f8fafc", lineHeight:1.6 }}
+              onFocus={e=>e.target.style.borderColor="#6366f1"}
+              onBlur={e=>e.target.style.borderColor="#e2e8f0"}
+            />
+          </div>
+        </div>
+      )}
+
+      {editing && (
+        <Modal title="編輯病人資料" onSave={saveEdit} onCancel={()=>setEditing(false)}>
+          <Field label="姓名"><input type="text" value={draft.name||""} onChange={sf("name")} placeholder="病人姓名" style={inputStyle}/></Field>
+          <Field label="病歷號"><input type="text" value={draft.mrn||""} onChange={sf("mrn")} placeholder="MRN" style={inputStyle}/></Field>
+          <Field label="化療組合"><input type="text" value={draft.regimen||""} onChange={sf("regimen")} placeholder="請輸入化療組合，例如：FOLFOX、AC、R-CHOP" style={inputStyle}/></Field>
+          <Field label="總療程次數"><input type="number" min={1} max={99} value={draft.totalCycles||""} onChange={sf("totalCycles")} placeholder="例如：6" style={inputStyle}/></Field>
+        </Modal>
+      )}
+
+      {confirmDelete && (
+        <div style={{ position:"fixed", inset:0, background:"rgba(15,23,42,.5)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000, padding:16 }}>
+          <div style={{ background:"#fff", borderRadius:16, padding:28, maxWidth:320, width:"100%", textAlign:"center", boxShadow:"0 24px 48px rgba(0,0,0,.2)" }}>
+            <div style={{ fontSize:36, marginBottom:12 }}>⚠️</div>
+            <div style={{ fontWeight:700, fontSize:16, color:"#1e293b", marginBottom:8 }}>確認刪除？</div>
+            <div style={{ fontSize:13, color:"#64748b", marginBottom:20 }}>將刪除「{patient.name}」的所有資料，此操作無法復原。</div>
+            <div style={{ display:"flex", gap:10 }}>
+              <button onClick={()=>{ onDelete(); setConfirmDelete(false); }} style={{ flex:1, background:"#ef4444", color:"#fff", border:"none", borderRadius:9, padding:"11px 0", fontSize:14, fontWeight:700, cursor:"pointer" }}>確認刪除</button>
+              <button onClick={()=>setConfirmDelete(false)} style={{ flex:1, background:"#f1f5f9", color:"#475569", border:"none", borderRadius:9, padding:"11px 0", fontSize:14, cursor:"pointer" }}>取消</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function App() {
+  const [patients, setPatients] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch(e) {}
+    return DEFAULT_PATIENTS;
+  });
+  const [showAdd, setShowAdd] = useState(false);
+  const [newP, setNewP] = useState({ name:"", mrn:"", regimen:"", totalCycles:"" });
+  const [saved, setSaved] = useState(true);
+  const [saveTimer, setSaveTimer] = useState(null);
+
+  // Auto-save with debounce
+  useEffect(() => {
+    setSaved(false);
+    if (saveTimer) clearTimeout(saveTimer);
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(patients));
+        setSaved(true);
+      } catch(e) { console.error("儲存失敗", e); }
+    }, 600);
+    setSaveTimer(t);
+    return () => clearTimeout(t);
+  }, [patients]);
+
+  function addPatient() {
+    if (!newP.name && !newP.mrn) return;
+    const count = parseInt(newP.totalCycles) || 1;
+    setPatients(ps => [...ps, { ...newP, id:Date.now(), totalCycles:count, cycles:Array.from({length:count},()=>({date:""})), notes:"" }]);
+    setNewP({ name:"", mrn:"", regimen:"", totalCycles:"" });
+    setShowAdd(false);
+  }
+
+  function snf(key) { return e => setNewP(p=>({...p,[key]:e.target.value})); }
+
+  const totalCompleted = patients.reduce((s,p) => s + p.cycles.filter(c=>c.date&&new Date(c.date)<=new Date()).length, 0);
+  const totalCycles = patients.reduce((s,p) => s + p.cycles.length, 0);
+
+  return (
+    <div style={{ minHeight:"100vh", paddingBottom:40 }}>
+      <div style={{ background:"linear-gradient(135deg,#4f46e5 0%,#7c3aed 60%,#6d28d9 100%)", padding:"24px 20px 28px", boxShadow:"0 4px 24px rgba(79,70,229,.25)" }}>
+        <div style={{ maxWidth:700, margin:"0 auto" }}>
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:4 }}>
+            <div style={{ display:"flex", alignItems:"center", gap:12 }}>
+              <div style={{ fontSize:28 }}>💊</div>
+              <div>
+                <h1 style={{ margin:0, fontSize:22, color:"#fff", fontWeight:800, letterSpacing:-.3 }}>化療進度追蹤系統</h1>
+                <div style={{ color:"rgba(255,255,255,.65)", fontSize:12, marginTop:2 }}>Chemotherapy Progress Tracker</div>
+              </div>
+            </div>
+            <SaveIndicator saved={saved} />
+          </div>
+          <div style={{ display:"flex", gap:10, marginTop:16 }}>
+            {[{label:"病人總數",value:patients.length,icon:"👤"},{label:"已完成療程",value:totalCompleted,icon:"✅"},{label:"總療程數",value:totalCycles,icon:"📋"}].map(s=>(
+              <div key={s.label} style={{ flex:1, background:"rgba(255,255,255,.15)", borderRadius:12, padding:"10px 12px", backdropFilter:"blur(8px)" }}>
+                <div style={{ fontSize:18 }}>{s.icon}</div>
+                <div style={{ color:"#fff", fontSize:20, fontWeight:800, lineHeight:1.1 }}>{s.value}</div>
+                <div style={{ color:"rgba(255,255,255,.65)", fontSize:10, marginTop:1 }}>{s.label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ maxWidth:700, margin:"0 auto", padding:"20px 16px 0" }}>
+        <button onClick={()=>setShowAdd(true)} style={{ width:"100%", background:"linear-gradient(135deg,#6366f1,#8b5cf6)", color:"#fff", border:"none", borderRadius:12, padding:"13px 0", fontSize:15, fontWeight:700, cursor:"pointer", marginBottom:16, boxShadow:"0 4px 14px rgba(99,102,241,.35)" }}>
+          ＋ 新增病人
+        </button>
+
+        <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
+          {patients.map(p=>(
+            <PatientCard key={p.id} patient={p}
+              onUpdate={updated => setPatients(ps=>ps.map(x=>x.id===p.id?{...updated,id:p.id}:x))}
+              onDelete={() => setPatients(ps=>ps.filter(x=>x.id!==p.id))} />
+          ))}
+        </div>
+
+        {patients.length===0 && (
+          <div style={{ textAlign:"center", padding:"48px 20px", color:"#94a3b8" }}>
+            <div style={{ fontSize:48, marginBottom:12 }}>🏥</div>
+            <div style={{ fontSize:15, fontWeight:600 }}>尚無病人資料</div>
+            <div style={{ fontSize:13, marginTop:4 }}>點擊「新增病人」開始建立療程追蹤</div>
+          </div>
+        )}
+      </div>
+
+      {showAdd && (
+        <Modal title="新增病人" onSave={addPatient} onCancel={()=>setShowAdd(false)}>
+          <Field label="姓名"><input type="text" value={newP.name} onChange={snf("name")} placeholder="病人姓名" style={inputStyle}/></Field>
+          <Field label="病歷號"><input type="text" value={newP.mrn} onChange={snf("mrn")} placeholder="MRN" style={inputStyle}/></Field>
+          <Field label="化療組合"><input type="text" value={newP.regimen} onChange={snf("regimen")} placeholder="請輸入化療組合，例如：FOLFOX、AC、R-CHOP" style={inputStyle}/></Field>
+          <Field label="總療程次數"><input type="number" min={1} max={99} value={newP.totalCycles} onChange={snf("totalCycles")} placeholder="例如：6" style={inputStyle}/></Field>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
